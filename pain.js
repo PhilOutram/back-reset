@@ -22,6 +22,8 @@ const Pain = (() => {
   const MARK_R_LAST   = 6;
   const MARK_R_EXPORT = 5;
   const MARK_R_MINI   = 14;
+  const NO_SPOT       = "none"; // the map value of an entry logged without a spot
+  const NO_SPOT_TEXT  = "No particular spot";
   const OUTER_THIGH   = 0.75;  // fraction of the way across a leg that counts as the outer side
   const DAY_HEAD      = { weekday: "short", day: "numeric", month: "short", year: "numeric" };
   const MS_PER_MIN    = 60 * MS_PER_SEC;
@@ -109,6 +111,8 @@ const Pain = (() => {
     levels: $("painLevels"), kinds: $("painKinds"), when: $("painWhen"), note: $("painNote"),
     save: $("painSaveBtn"), del: $("painDeleteBtn"), flag: $("painFlag"),
     whenDay: $("painWhenDay"), mini: $("painMini"), labelsBtn: $("painLabelsBtn"),
+    noSpot: $("painNoSpotBtn"), pick: $("painPick"), pickAll: $("painPickAll"),
+    pickCopy: $("painPickCopy"), pickCancel: $("painPickCancel"),
   };
   const HINT = els.hint.textContent;
   let showLabels = Store.get("painLabels", false);
@@ -164,6 +168,7 @@ const Pain = (() => {
   let pending = null;       // the spot just tapped, shown before the form opens
   let pendingTimer = 0;
   let showAll = false;
+  let picked = null;        // ids ticked for copying while choosing, otherwise null
 
   /* ── Helpers ───────────────────────────────────────────────── */
   const levelColour = (n) => (n <= 3 ? COLOURS.low : n <= 6 ? COLOURS.mid : COLOURS.high);
@@ -292,6 +297,13 @@ const Pain = (() => {
     }, PREVIEW_MS);
   });
 
+  // No spot to place - no pain at all, or a general note. It starts at 0.
+  els.noSpot.addEventListener("click", () => {
+    clearPending();
+    openEditor({ id: null, map: NO_SPOT, view: NO_SPOT, region: NO_SPOT_TEXT, level: 0,
+      kinds: [], note: "", t: Date.now() });
+  });
+
   /* ── Editor ────────────────────────────────────────────────── */
   function localInputValue(t) {
     const d = new Date(t - new Date(t).getTimezoneOffset() * MS_PER_MIN);
@@ -300,13 +312,15 @@ const Pain = (() => {
 
   function openEditor(entry) {
     draft = { ...entry, kinds: [...entry.kinds] };
-    els.title.textContent = entry.id ? "Edit pain entry" : "Log pain";
+    els.title.textContent = entry.id ? "Edit pain entry" :
+      entry.map === NO_SPOT ? "Log without a spot" : "Log pain";
     els.region.value = draft.region;
     els.when.value = localInputValue(draft.t);
     renderWhenDay();
     els.note.value = draft.note;
     els.del.hidden = !entry.id;
-    els.mini.hidden = !onMap(draft);
+    // An <svg> has no hidden property - setting one wouldn't add the attribute the CSS needs.
+    els.mini.toggleAttribute("hidden", !onMap(draft));
     if (onMap(draft)) els.mini.innerHTML = figure() + pendingMarker(draft, MARK_R_MINI);
     renderEditor();
     els.overlay.classList.add("visible");
@@ -400,7 +414,10 @@ const Pain = (() => {
       const kindText = esc(e.kinds.join(", ").toLowerCase());
       const kinds = e.kinds.length ? ` <span class="pain-kinds">${kindText}</span>` : "";
       const note = e.note ? `<span class="pain-note">${esc(e.note)}</span>` : "";
-      return `${head}<li class="pain-row" data-id="${e.id}">` +
+      const tick = picked ? '<span class="pain-check" aria-hidden="true"></span>' : "";
+      const cls = picked?.has(e.id) ? "pain-row ticked" : "pain-row";
+      const role = picked ? ` role="checkbox" aria-checked="${picked.has(e.id)}"` : "";
+      return `${head}<li class="${cls}"${role} data-id="${e.id}">${tick}` +
         `<span class="pain-lvl" style="background-color:${levelColour(e.level)}">` +
         `${e.level}</span><span class="pain-text"><span class="pain-where">` +
         `<b>#${numberOf(e)}</b> ${timeOf(e.t)} · ` +
@@ -413,6 +430,13 @@ const Pain = (() => {
   els.list.addEventListener("click", (e) => {
     const row = e.target.closest(".pain-row");
     if (!row) return;
+    if (picked) {
+      const id = row.dataset.id;
+      if (!picked.delete(id)) picked.add(id);
+      renderList();
+      renderPick();
+      return;
+    }
     const entry = entries.find((x) => x.id === row.dataset.id);
     if (entry) openEditor(entry);
   });
@@ -429,19 +453,28 @@ const Pain = (() => {
     return parts.length ? parts.join("; ") : "";
   }
 
-  function journalText() {
-    const list = sorted();
+  // ids: the entries to include (a Set), or null for the whole journal. A partial copy
+  // is for adding to a chat that already has the earlier entries, so it skips the
+  // introduction and the days with activity but no entries.
+  function journalText(ids = null) {
+    const whole = !ids || ids.size === entries.length;
+    const list = sorted().filter((e) => whole || ids.has(e.id));
     const days = new Set(list.map((e) => dayKeyOf(new Date(e.t))));
-    Object.entries(History.all()).forEach(([k, v]) => {
-      if (Object.keys(v).some((f) => !PHASE_KEYS.includes(f))) days.add(k);
-    });
+    if (whole) {
+      Object.entries(History.all()).forEach(([k, v]) => {
+        if (Object.keys(v).some((f) => !PHASE_KEYS.includes(f))) days.add(k);
+      });
+    }
     const now = Date.now();
-    const lines = [
+    const lines = whole ? [
       "BACK PAIN JOURNAL",
       `Day 1 (back first locked up): ${dateOf(parseDay(Targets.dayOne()).getTime())}`,
       `Exported: ${dateOf(now)}, ${timeOf(now)}`,
       "Pain scale 0-10. #numbers match the numbered map of the back (seen from behind, " +
         "lowest ribs to knees).",
+      "",
+    ] : [
+      `BACK PAIN JOURNAL - ${countOf(list.length)} (pain scale 0-10)`,
       "",
     ];
     [...days].sort().forEach((key) => {
@@ -450,8 +483,8 @@ const Pain = (() => {
       if (act) lines.push(`  Activity: ${act}`);
       list.filter((e) => dayKeyOf(new Date(e.t)) === key).forEach((e) => {
         const kinds = e.kinds.length ? ` [${e.kinds.join(", ").toLowerCase()}]` : "";
-        const where = onMap(e) ? "" : e.view === "front" ? " (front, not on map)" :
-          " (not on map)";
+        const where = onMap(e) || e.map === NO_SPOT ? "" :
+          e.view === "front" ? " (front, not on map)" : " (not on map)";
         lines.push(`  #${numberOf(e)}  ${timeOf(e.t)}  Pain ${e.level}/10  ${e.region}` +
                    `${where}${kinds}`);
         if (e.note) lines.push(`      ${e.note}`);
@@ -533,9 +566,59 @@ const Pain = (() => {
     }
   }
 
-  els.copy.addEventListener("click", async () => {
-    flash(await copyText(journalText()) ? "Journal copied - paste it into an email or chat." :
-      "Couldn't copy - try Share instead.");
+  /* ── Copy: tick the entries to copy ────────────────────────── */
+  const countOf = (n) => `${n} ${n === 1 ? "entry" : "entries"}`;
+
+  function renderPick() {
+    const all = picked.size === entries.length;
+    els.pickAll.textContent = all ? "Clear all" : `Select all (${entries.length})`;
+    els.pickCopy.textContent = `Copy ${countOf(picked.size)}`;
+    els.pickCopy.disabled = picked.size === 0;
+  }
+
+  // Starts with only the latest entry ticked - the usual case is adding it to a chat.
+  function startPick() {
+    picked = new Set([sorted().at(-1).id]);
+    els.pick.hidden = false;
+    renderPick();
+    renderList();
+    BackNav.open("painPick", () => endPick(true));
+    els.pick.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+
+  // fromBack: the back gesture already used up the history entry.
+  function endPick(fromBack = false) {
+    picked = null;
+    els.pick.hidden = true;
+    renderList();
+    if (!fromBack) BackNav.closed("painPick");
+  }
+
+  async function copyJournal(ids) {
+    const ok = await copyText(journalText(ids));
+    const whole = !ids || ids.size === entries.length;
+    const done = whole ? "Journal copied - paste it into an email or chat." :
+      `${countOf(ids.size)} copied - paste ${ids.size === 1 ? "it" : "them"} into your chat.`;
+    flash(ok ? done : "Couldn't copy - try Share instead.");
+  }
+
+  els.copy.addEventListener("click", () => {
+    if (picked) return endPick();
+    if (!entries.length) return copyJournal(null);
+    startPick();
+  });
+  els.pickAll.addEventListener("click", () => {
+    const all = picked.size === entries.length;
+    picked = new Set(all ? [] : entries.map((e) => e.id));
+    if (!all) showAll = true;
+    renderPick();
+    renderList();
+  });
+  els.pickCancel.addEventListener("click", () => endPick());
+  els.pickCopy.addEventListener("click", async () => {
+    const ids = picked;
+    endPick();
+    await copyJournal(ids);
   });
 
   els.share.addEventListener("click", async () => {
