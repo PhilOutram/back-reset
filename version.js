@@ -1,10 +1,17 @@
 // Back Reset - version and changelog.
 // Bump VERSION and prepend an entry on EVERY publish, and change the ?v= stamps in
 // index.html and the CACHE name in sw.js to match. Dates are YYYY-MM-DD.
-const VERSION = "v0.24";
+const VERSION = "v0.25";
 
 // Newest first.
 const CHANGELOG = [
+  {
+    version: "v0.25",
+    date: "2026-12-08",
+    notes: [
+      "The ? on each routine card moves to the top right.",
+    ],
+  },
   {
     version: "v0.24",
     date: "2026-12-08",

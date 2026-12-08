@@ -191,9 +191,9 @@ const Stretch = (() => {
       return `
         <button class="routine${notYet(r) ? " not-yet" : ""}" data-id="${r.id}"
           aria-label="Start ${r.name}">
-          <span class="routine-title"><span class="info-btn" data-info="${r.id}"
-            role="button" aria-label="What's in ${r.name}">?</span>
-            <span class="routine-name">${r.name}</span></span>
+          <span class="routine-title"><span class="routine-name">${r.name}</span>
+            <span class="info-btn" data-info="${r.id}" role="button"
+              aria-label="What's in ${r.name}">?</span></span>
           <span class="routine-when">${r.when}</span>
           <span class="routine-blurb">${blurb}</span>
           <span class="routine-foot">${badge}${phaseTag(r)}

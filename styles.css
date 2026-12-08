@@ -1173,7 +1173,7 @@ header p { font-size: 11px; color: var(--text-light); letter-spacing: .03em; }
 }
 
 /* ── What's in a routine: the ? button and its popup (v0.23) ── */
-.routine-title { display: flex; align-items: center; gap: 7px; }
+.routine-title { display: flex; align-items: center; justify-content: space-between; gap: 7px; }
 .info-btn {
   flex: none;
   display: inline-flex;
