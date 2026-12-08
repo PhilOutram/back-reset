@@ -31,7 +31,8 @@ const Stretch = (() => {
     fill: $("sessionFill"), next: $("nextLabel"), left: $("sessionLeft"),
     pause: $("pauseBtn"), prev: $("prevBtn"), skip: $("nextBtn"), stop: $("stopBtn"),
     voice: $("voiceBtn"), doneText: $("doneText"), doneCount: $("doneCount"),
-    again: $("againBtn"),
+    again: $("againBtn"), playInfo: $("playInfoBtn"), info: $("routineOverlay"),
+    infoTitle: $("routineTitle"), infoSum: $("routineSum"), infoSteps: $("routineSteps"),
   };
 
   let selected = Store.get("routine", "release");
@@ -147,6 +148,36 @@ const Stretch = (() => {
     renderPlan();
   });
 
+  /* ── What's in a routine (the ? popup) ─────────────────────── */
+  let resumeAfterInfo = false;   // the player was paused for the popup, so resume after
+
+  function showInfo(id, opts, nowIdx = -1) {
+    const sum = routineSummary(id, opts);
+    const big3 = id === "big3" ? ` · ${opts.pyramid} pyramid in Phase ${Phase.of()}` : "";
+    els.infoTitle.textContent = sum.routine.name;
+    els.infoSum.textContent = `About ${Math.round(sum.total / 60)} min, including time to ` +
+      `get into each position${big3}.`;
+    els.infoSteps.innerHTML = sum.rows.map((row, i) =>
+      `<li class="${i === nowIdx ? "now" : ""}"><img src="${row.img}" alt="">` +
+      `<span><span class="step-name"><b>${row.name}</b>${i === nowIdx ? " <em>now</em>" : ""}` +
+      `</span><span class="step-detail">${row.detail}</span></span></li>`).join("");
+    els.info.classList.add("visible");
+    BackNav.open("modal", () => els.info.classList.remove("visible"));
+  }
+
+  // While a routine runs, the popup pauses it and closing the popup carries on.
+  els.playInfo.addEventListener("click", () => {
+    if (!plan) return;
+    resumeAfterInfo = !paused;
+    if (!paused) togglePause();
+    showInfo(plan.routine.id, plan.opts, plan.segments[idx].exIdx);
+  });
+  new MutationObserver(() => {
+    if (els.info.classList.contains("visible") || !resumeAfterInfo) return;
+    resumeAfterInfo = false;
+    if (plan && paused) togglePause();
+  }).observe(els.info, { attributes: true, attributeFilter: ["class"] });
+
   /* ── Routine picker ────────────────────────────────────────── */
   function renderPicker() {
     renderPlan();
@@ -160,7 +191,9 @@ const Stretch = (() => {
       return `
         <button class="routine${notYet(r) ? " not-yet" : ""}" data-id="${r.id}"
           aria-label="Start ${r.name}">
-          <span class="routine-name">${r.name}</span>
+          <span class="routine-title"><span class="info-btn" data-info="${r.id}"
+            role="button" aria-label="What's in ${r.name}">?</span>
+            <span class="routine-name">${r.name}</span></span>
           <span class="routine-when">${r.when}</span>
           <span class="routine-blurb">${blurb}</span>
           <span class="routine-foot">${badge}${phaseTag(r)}
@@ -170,6 +203,8 @@ const Stretch = (() => {
   }
 
   els.list.addEventListener("click", (e) => {
+    const info = e.target.closest("[data-info]");
+    if (info) { showInfo(info.dataset.info, big3Options()); return; }
     const btn = e.target.closest(".routine");
     if (!btn) return;
     // Tapping a card starts it; every routine opens with time to get into position.

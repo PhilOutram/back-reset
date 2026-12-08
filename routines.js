@@ -445,7 +445,8 @@ const ROUTINES = [
 
 function buildRoutine(id, opts) {
   const routine = ROUTINES.find((r) => r.id === id) || ROUTINES[0];
-  const segments = routine.build({ ...DEFAULT_OPTIONS, ...opts });
+  const full = { ...DEFAULT_OPTIONS, ...opts };
+  const segments = routine.build(full);
   // Number the exercises so the player can skip and show "2 of 4".
   let exIdx = -1;
   let prevEx = null;
@@ -454,5 +455,50 @@ function buildRoutine(id, opts) {
     s.exIdx = exIdx;
   });
   const total = segments.reduce((sum, s) => sum + s.secs, 0);
-  return { routine, segments, exCount: exIdx + 1, total };
+  return { routine, segments, exCount: exIdx + 1, total, opts: full };
+}
+
+/* ── What a routine involves ─────────────────────────────────────
+   One line per exercise for the ? popup. It is read off the built segments, so it always
+   matches what the player actually runs (today's pyramid included). */
+const SECS_PER_MIN = 60;
+const SHOW_AS_SECS = 120;   // shorter than this reads better in seconds ("90 s")
+
+function fmtSecs(secs) {
+  if (secs < SHOW_AS_SECS) return `${secs} s`;
+  const m = Math.floor(secs / SECS_PER_MIN);
+  const s = secs % SECS_PER_MIN;
+  return s ? `${m} min ${s} s` : `${m} min`;
+}
+
+function exerciseDetail(e, work, rests, opts) {
+  const each = e.sides ? " each side" : "";
+  const restText = rests.length ?
+    ` · ${rests.length === 1 ? "rest" : "rests"} ${rests.map(fmtSecs).join(", then ")}` : "";
+  if (work[0].kind === "hold") {
+    const sets = PYRAMIDS[opts.pyramid] || PYRAMIDS["3-2-1"];
+    const order = !e.sides ? "" : e.alternate ? ", swapping sides every hold" :
+      ", one side then the other";
+    return `${opts.pyramid} pyramid: ${sets.join(", then ")} holds of ` +
+      `${fmtSecs(work[0].secs)}${each}${order}${restText}`;
+  }
+  const sets = work.length / (e.sides ? 2 : 1);
+  const secs = work[0].secs;
+  const repSecs = e.pace ? e.pace.reduce((sum, [, s]) => sum + s, 0) : 0;
+  const reps = repSecs ? ` (about ${Math.round(secs / repSecs)} slow reps)` : "";
+  const time = sets > 1 ? `${sets} sets of ${fmtSecs(secs)}` : fmtSecs(secs);
+  return `${time}${each}${reps}${restText}`;
+}
+
+function routineSummary(id, opts) {
+  const plan = buildRoutine(id, opts);
+  const groups = [];
+  plan.segments.forEach((s) => { (groups[s.exIdx] ||= []).push(s); });
+  const rows = groups.map((segs) => {
+    const e = EXERCISES[segs[0].ex];
+    const work = segs.filter((s) => s.kind === "timed" || s.kind === "hold");
+    const rests = segs.filter((s) => s.kind === "rest").map((s) => s.secs);
+    return { name: e.name, img: e.img, detail: exerciseDetail(e, work, rests, plan.opts) };
+  });
+  return { routine: plan.routine, rows, total: plan.total };
 }

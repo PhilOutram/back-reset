@@ -1,10 +1,20 @@
 // Back Reset - version and changelog.
 // Bump VERSION and prepend an entry on EVERY publish, and change the ?v= stamps in
 // index.html and the CACHE name in sw.js to match. Dates are YYYY-MM-DD.
-const VERSION = "v0.23";
+const VERSION = "v0.24";
 
 // Newest first.
 const CHANGELOG = [
+  {
+    version: "v0.24",
+    date: "2026-12-08",
+    notes: [
+      "A ? on each routine card, and beside the volume button while one runs, lists its " +
+        "exercises with sets and timings.",
+      "The pain map shows every spot you've logged, fading with age, so repeat spots build " +
+        "up like a heat map.",
+    ],
+  },
   {
     version: "v0.23",
     date: "2026-12-06",

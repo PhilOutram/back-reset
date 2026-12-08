@@ -15,7 +15,10 @@ const Pain = (() => {
   const LABEL_Y       = 7;
   const MAP_VERSION   = 3;     // v0.16 illustrated map; v0.08-v0.15 used a drawn outline
   const PREVIEW_MS    = 1000;  // the tapped spot shows this long before the form opens
-  const LIVE_DAYS     = 7;     // markers and list rows shown on the tab
+  const LIVE_DAYS     = 7;     // list rows shown on the tab
+  const DOT_NEW       = 0.75;  // opacity of a dot logged just now (the latest is always 1)
+  const DOT_OLD       = 0.12;  // the faintest an old dot gets
+  const DOT_HALF_LIFE = 5;     // days for a dot to fade halfway towards DOT_OLD
   const EXPORT_SCALE  = 4;     // matches the illustration's own resolution
   const MAX_LEVEL     = 10;
   const MARK_R        = 4.4;
@@ -245,12 +248,16 @@ const Pain = (() => {
   }
 
   function renderMap() {
-    const cutoff = Date.now() - LIVE_DAYS * MS_PER_DAY;
-    const recent = sorted().filter((e) => onMap(e) && e.t >= cutoff);
-    const marks = recent.map((e, i) => {
-      const last = i === recent.length - 1;
+    // Every spot ever logged, fading with age, so the spots that keep coming back build
+    // up like a heat map. Oldest first, so newer dots sit on top.
+    const now = Date.now();
+    const spots = sorted().filter(onMap);
+    const marks = spots.map((e, i) => {
+      const last = i === spots.length - 1;
+      const age = Math.max(0, (now - e.t) / MS_PER_DAY);
+      const fade = DOT_OLD + (DOT_NEW - DOT_OLD) * 0.5 ** (age / DOT_HALF_LIFE);
       const dot = marker(e, last ? MARK_R_LAST : MARK_R, false);
-      return `<g class="mark" style="opacity:${last ? 1 : 0.55}">${dot}</g>`;
+      return `<g class="mark" style="opacity:${last ? 1 : fade.toFixed(2)}">${dot}</g>`;
     }).join("");
     els.map.innerHTML = figure(IMG_SRC, showLabels) + SIDE_LABELS + marks +
       (pending ? pendingMarker(pending, MARK_R_LAST) : "");
